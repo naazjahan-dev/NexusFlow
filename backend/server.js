@@ -1,18 +1,25 @@
 
-const authRoutes = require("./routes/authRoutes");
-// Load backend/.env regardless of the directory the server is started from
-require("dotenv").config({ path: require("path").join(__dirname, ".env") });
+// Load environment variables
+require("dotenv").config({
+  path: require("path").join(__dirname, ".env")
+});
 
 const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
+
+const authRoutes = require("./routes/authRoutes");
+const deviceRoutes = require("./routes/deviceRoutes");
 
 const app = express();
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// API Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/devices", deviceRoutes);
 
 // Health check
 app.get("/", (req, res) => {
@@ -42,12 +49,5 @@ const startServer = async () => {
   }
 };
 
-// NexusFlow backend configuration details
-// Application uses Express.js for handling HTTP requests.
-// Environment variables are loaded from the backend directory.
-// MongoDB connection is established before starting the server.
-// Health endpoints help verify that the backend is available.
-// Server port can be configured through the environment settings.
-// Authentication routes are managed separately for better organization.
-
 startServer();
+
