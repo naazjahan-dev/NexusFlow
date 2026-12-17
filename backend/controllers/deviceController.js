@@ -1,18 +1,54 @@
 
+const mongoose = require("mongoose");
 const Device = require("../models/Device");
+
+// Validate MongoDB document IDs
+const isValidDeviceId = (id) => {
+  return mongoose.Types.ObjectId.isValid(id);
+};
+
+// Handle database errors
+const handleDatabaseError = (error, res, action) => {
+  console.error(`${action} error:`, error.message);
+
+  if (error.code === 11000) {
+    return res.status(409).json({
+      message: "Device ID already exists"
+    });
+  }
+
+  if (error.name === "ValidationError") {
+    return res.status(400).json({
+      message: "Invalid device information",
+      errors: Object.values(error.errors).map(item => item.message)
+    });
+  }
+
+  if (error.name === "CastError") {
+    return res.status(400).json({
+      message: "Invalid device ID or field value"
+    });
+  }
+
+  return res.status(500).json({
+    message: `Failed to ${action.toLowerCase()} device`
+  });
+};
 
 // Add a new device
 const addDevice = async (req, res) => {
   try {
     const { deviceName, deviceType, deviceId, location } = req.body;
 
-    if (!deviceName || !deviceType || !deviceId) {
+    if (!deviceName?.trim() || !deviceType?.trim() || !deviceId?.trim()) {
       return res.status(400).json({
         message: "Device name, type and ID are required"
       });
     }
 
-    const existingDevice = await Device.findOne({ deviceId });
+    const existingDevice = await Device.findOne({
+      deviceId: deviceId.trim()
+    });
 
     if (existingDevice) {
       return res.status(409).json({
@@ -21,10 +57,10 @@ const addDevice = async (req, res) => {
     }
 
     const device = await Device.create({
-      deviceName,
-      deviceType,
-      deviceId,
-      location,
+      deviceName: deviceName.trim(),
+      deviceType: deviceType.trim(),
+      deviceId: deviceId.trim(),
+      location: location?.trim() || "",
       owner: req.user.userId
     });
 
@@ -33,10 +69,7 @@ const addDevice = async (req, res) => {
       device
     });
   } catch (error) {
-    console.error("Add device error:", error.message);
-    return res.status(500).json({
-      message: "Failed to add device"
-    });
+    return handleDatabaseError(error, res, "Add");
   }
 };
 
@@ -52,18 +85,23 @@ const getDevices = async (req, res) => {
       devices
     });
   } catch (error) {
-    console.error("Get devices error:", error.message);
-    return res.status(500).json({
-      message: "Failed to fetch devices"
-    });
+    return handleDatabaseError(error, res, "Fetch");
   }
 };
 
 // Get one device
 const getDeviceById = async (req, res) => {
   try {
+    const { id } = req.params;
+
+    if (!isValidDeviceId(id)) {
+      return res.status(400).json({
+        message: "Invalid device ID format"
+      });
+    }
+
     const device = await Device.findOne({
-      _id: req.params.id,
+      _id: id,
       owner: req.user.userId
     });
 
@@ -75,16 +113,21 @@ const getDeviceById = async (req, res) => {
 
     return res.status(200).json({ device });
   } catch (error) {
-    console.error("Get device error:", error.message);
-    return res.status(500).json({
-      message: "Failed to fetch device"
-    });
+    return handleDatabaseError(error, res, "Fetch");
   }
 };
 
 // Update device
 const updateDevice = async (req, res) => {
   try {
+    const { id } = req.params;
+
+    if (!isValidDeviceId(id)) {
+      return res.status(400).json({
+        message: "Invalid device ID format"
+      });
+    }
+
     const allowedFields = [
       "deviceName",
       "deviceType",
@@ -96,7 +139,16 @@ const updateDevice = async (req, res) => {
 
     for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
+        if (typeof req.body[field] === "string" &&
+            !req.body[field].trim()) {
+          return res.status(400).json({
+            message: `${field} cannot be empty`
+          });
+        }
+
+        updates[field] = typeof req.body[field] === "string"
+          ? req.body[field].trim()
+          : req.body[field];
       }
     }
 
@@ -108,7 +160,7 @@ const updateDevice = async (req, res) => {
 
     const device = await Device.findOneAndUpdate(
       {
-        _id: req.params.id,
+        _id: id,
         owner: req.user.userId
       },
       { $set: updates },
@@ -126,18 +178,23 @@ const updateDevice = async (req, res) => {
       device
     });
   } catch (error) {
-    console.error("Update device error:", error.message);
-    return res.status(500).json({
-      message: "Failed to update device"
-    });
+    return handleDatabaseError(error, res, "Update");
   }
 };
 
 // Delete device
 const deleteDevice = async (req, res) => {
   try {
+    const { id } = req.params;
+
+    if (!isValidDeviceId(id)) {
+      return res.status(400).json({
+        message: "Invalid device ID format"
+      });
+    }
+
     const device = await Device.findOneAndDelete({
-      _id: req.params.id,
+      _id: id,
       owner: req.user.userId
     });
 
@@ -151,10 +208,7 @@ const deleteDevice = async (req, res) => {
       message: "Device deleted successfully"
     });
   } catch (error) {
-    console.error("Delete device error:", error.message);
-    return res.status(500).json({
-      message: "Failed to delete device"
-    });
+    return handleDatabaseError(error, res, "Delete");
   }
 };
 
@@ -165,3 +219,4 @@ module.exports = {
   updateDevice,
   deleteDevice
 };
+
