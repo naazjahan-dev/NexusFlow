@@ -1,4 +1,5 @@
 
+
 // Load environment variables
 require("dotenv").config({
   path: require("path").join(__dirname, ".env")
@@ -10,6 +11,7 @@ const connectDB = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
 const deviceRoutes = require("./routes/deviceRoutes");
+const telemetryRoutes = require("./routes/telemetryRoutes");
 
 const app = express();
 
@@ -20,6 +22,7 @@ app.use(express.json());
 // API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/devices", deviceRoutes);
+app.use("/api/telemetry", telemetryRoutes);
 
 // Health check
 app.get("/", (req, res) => {
@@ -50,4 +53,3 @@ const startServer = async () => {
 };
 
 startServer();
-
