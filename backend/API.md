@@ -1,4 +1,3 @@
-
 # NexusFlow Backend API Documentation
 
 ## Authentication API
@@ -92,31 +91,57 @@ Returns a success message and the saved telemetry record.
 
 **Endpoint:** GET `/api/telemetry/:deviceId`
 
-**Purpose:** Fetches telemetry readings for a device owned by the logged-in user.
+**Purpose:** Fetches telemetry readings for a device owned by the logged-in user with pagination support.
 
 **Request Headers**
 
 Authorization: Bearer YOUR_JWT_TOKEN
 
-**Optional Query Parameter**
+**Query Parameters**
 
-- `limit`: Number of readings to return.
-- Default limit: 50.
+- `page`: Page number to retrieve.
+- Default page: 1.
+- `limit`: Number of readings per page.
+- Default limit: 10.
 - Maximum limit: 100.
 
 **Example**
 
-GET `/api/telemetry/DEVICE_ID?limit=20`
+GET `/api/telemetry/DEVICE_ID?page=1&limit=10`
+
+**Pagination Features**
+
+- Retrieves telemetry records page by page.
+- Displays the latest readings first.
+- Calculates total records and total pages.
+- Supports custom page numbers and record limits.
+- Validates page and limit values before fetching records.
 
 **Successful Response**
 
 Status Code: 200 OK
 
-Returns the device name, reading count, and telemetry records sorted by latest recording time.
+Returns the device name, pagination details, reading count, and telemetry records.
+
+Example response:
+
+```json
+{
+  "device": "Temperature Sensor",
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 5,
+    "totalRecords": 50,
+    "limit": 10
+  },
+  "count": 10,
+  "readings": []
+}
+```
 
 ### Telemetry Error Responses
 
-- 400 Bad Request — Invalid device ID, invalid sensor values, or invalid limit.
+- 400 Bad Request — Invalid device ID, invalid sensor values, or invalid pagination parameters.
 - 401 Unauthorized — Missing, invalid, or expired JWT token.
 - 404 Not Found — Device not found or does not belong to the logged-in user.
 - 500 Internal Server Error — Unexpected server failure.

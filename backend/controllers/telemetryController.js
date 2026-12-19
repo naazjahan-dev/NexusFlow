@@ -53,6 +53,7 @@ const addTelemetry = async (req, res) => {
       message: "Telemetry recorded successfully",
       telemetry
     });
+
   } catch (error) {
     console.error("Add telemetry error:", error.message);
 
@@ -69,7 +70,7 @@ const addTelemetry = async (req, res) => {
   }
 };
 
-// Get telemetry readings for a device
+// Get telemetry readings for a device with pagination
 const getTelemetry = async (req, res) => {
   try {
     const { deviceId } = req.params;
@@ -91,31 +92,53 @@ const getTelemetry = async (req, res) => {
       });
     }
 
-    const requestedLimit = req.query.limit === undefined
-      ? 50
+    const page = req.query.page === undefined
+      ? 1
+      : Number(req.query.page);
+
+    const limit = req.query.limit === undefined
+      ? 10
       : Number(req.query.limit);
 
-    if (
-      !Number.isInteger(requestedLimit) ||
-      requestedLimit < 1 ||
-      requestedLimit > 100
-    ) {
+    if (!Number.isInteger(page) || page < 1) {
       return res.status(400).json({
-        message: "Limit must be a number between 1 and 100"
+        message: "Page must be a positive integer"
       });
     }
+
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({
+        message: "Limit must be between 1 and 100"
+      });
+    }
+
+    const skip = (page - 1) * limit;
+
+    const totalRecords = await Telemetry.countDocuments({
+      device: device._id
+    });
 
     const readings = await Telemetry.find({
       device: device._id
     })
       .sort({ recordedAt: -1 })
-      .limit(requestedLimit);
+      .skip(skip)
+      .limit(limit);
+
+    const totalPages = Math.ceil(totalRecords / limit);
 
     return res.status(200).json({
       device: device.deviceName,
+      pagination: {
+        currentPage: page,
+        totalPages,
+        totalRecords,
+        limit
+      },
       count: readings.length,
       readings
     });
+
   } catch (error) {
     console.error("Get telemetry error:", error.message);
 
