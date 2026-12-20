@@ -139,6 +139,51 @@ Example response:
 }
 ```
 
+### 3. Get Device Telemetry Analytics
+
+**Endpoint:** GET `/api/telemetry/:deviceId/analytics`
+
+**Purpose:** Provides an analytical summary of temperature and humidity readings for a device owned by the logged-in user.
+
+**Request Headers**
+
+Authorization: Bearer YOUR_JWT_TOKEN
+
+**Analytics Information**
+
+- Total number of telemetry readings.
+- Average temperature.
+- Maximum recorded temperature.
+- Minimum recorded temperature.
+- Average humidity.
+- Latest telemetry reading.
+
+**Successful Response**
+
+Status Code: 200 OK
+
+Example response:
+
+```json
+{
+  "message": "Device analytics fetched successfully",
+  "device": "Temperature Sensor",
+  "analytics": {
+    "totalReadings": 50,
+    "averageTemperature": 28.5,
+    "maximumTemperature": 35,
+    "minimumTemperature": 22,
+    "averageHumidity": 65
+  },
+  "latestReading": {
+    "temperature": 29,
+    "humidity": 63
+  }
+}
+```
+
+If no telemetry records exist, the analytics values will be zero for total readings and null for temperature and humidity statistics. The latest reading will be null.
+
 ### Telemetry Error Responses
 
 - 400 Bad Request — Invalid device ID, invalid sensor values, or invalid pagination parameters.

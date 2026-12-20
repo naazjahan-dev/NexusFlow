@@ -148,7 +148,82 @@ const getTelemetry = async (req, res) => {
   }
 };
 
+// Get analytics summary for a device
+const getTelemetryAnalytics = async (req, res) => {
+  try {
+    const { deviceId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(deviceId)) {
+      return res.status(400).json({
+        message: "Invalid device ID format"
+      });
+    }
+
+    const device = await Device.findOne({
+      _id: deviceId,
+      owner: req.user.userId
+    });
+
+    if (!device) {
+      return res.status(404).json({
+        message: "Device not found"
+      });
+    }
+
+    const analyticsResult = await Telemetry.aggregate([
+      {
+        $match: {
+          device: device._id
+        }
+      },
+      {
+        $group: {
+          _id: "$device",
+          totalReadings: { $sum: 1 },
+          averageTemperature: { $avg: "$temperature" },
+          maximumTemperature: { $max: "$temperature" },
+          minimumTemperature: { $min: "$temperature" },
+          averageHumidity: { $avg: "$humidity" }
+        }
+      }
+    ]);
+
+    const latestReading = await Telemetry.findOne({
+      device: device._id
+    }).sort({ recordedAt: -1 });
+
+    const analytics = analyticsResult[0] || {
+      totalReadings: 0,
+      averageTemperature: null,
+      maximumTemperature: null,
+      minimumTemperature: null,
+      averageHumidity: null
+    };
+
+    return res.status(200).json({
+      message: "Device analytics fetched successfully",
+      device: device.deviceName,
+      analytics: {
+        totalReadings: analytics.totalReadings,
+        averageTemperature: analytics.averageTemperature,
+        maximumTemperature: analytics.maximumTemperature,
+        minimumTemperature: analytics.minimumTemperature,
+        averageHumidity: analytics.averageHumidity
+      },
+      latestReading
+    });
+
+  } catch (error) {
+    console.error("Get telemetry analytics error:", error.message);
+
+    return res.status(500).json({
+      message: "Failed to fetch device analytics"
+    });
+  }
+};
+
 module.exports = {
   addTelemetry,
-  getTelemetry
+  getTelemetry,
+  getTelemetryAnalytics
 };
