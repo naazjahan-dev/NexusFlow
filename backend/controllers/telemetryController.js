@@ -1,94 +1,70 @@
 
-const mongoose = require("mongoose");
-const Device = require("../models/Device");
-const Telemetry = require("../models/Telemetry");
+$ErrorActionPreference = "Stop"
 
-// Add telemetry for a device
-const addTelemetry = async (req, res) => {
+$file = "backend\controllers\telemetryController.js"
+$content = [System.IO.File]::ReadAllText((Resolve-Path $file))
+
+$pattern = '(?s)// Get telemetry readings for a device with pagination\r?\nconst getTelemetry = async \(req, res\) => \{.*?\r?\n\};(?=\r?\n\r?\n// Get analytics summary for a device)'
+
+$newFunction = @'
+// Get telemetry readings for a device with pagination and date filtering
+const getTelemetry = async (req, res) => {
   try {
     const { deviceId } = req.params;
-    const { temperature, humidity } = req.body;
+    const { startDate, endDate } = req.query;
 
     if (!mongoose.Types.ObjectId.isValid(deviceId)) {
       return res.status(400).json({
         message: "Invalid device ID format"
+      });
+    }
+
+    const device = await Device.findOne({
+      _id: deviceId,
+      owner: req.user.userId
+    });
+
+    if (!device) {
+      return res.status(404).json({
+        message: "Device not found"
+      });
+    }
+
+    const isValidDate = (value) => {
+      if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+      ) {
+        return false;
+      }
+
+      const date = new Date(`${value}T00:00:00.000Z`);
+
+      return (
+        !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value
+      );
+    };
+
+    if (startDate !== undefined && !isValidDate(startDate)) {
+      return res.status(400).json({
+        message: "Start date must be in YYYY-MM-DD format"
+      });
+    }
+
+    if (endDate !== undefined && !isValidDate(endDate)) {
+      return res.status(400).json({
+        message: "End date must be in YYYY-MM-DD format"
       });
     }
 
     if (
-      typeof temperature !== "number" ||
-      !Number.isFinite(temperature) ||
-      typeof humidity !== "number" ||
-      !Number.isFinite(humidity)
+      startDate !== undefined &&
+      endDate !== undefined &&
+      startDate > endDate
     ) {
       return res.status(400).json({
-        message: "Temperature and humidity must be valid numbers"
-      });
-    }
-
-    if (humidity < 0 || humidity > 100) {
-      return res.status(400).json({
-        message: "Humidity must be between 0 and 100"
-      });
-    }
-
-    const device = await Device.findOne({
-      _id: deviceId,
-      owner: req.user.userId
-    });
-
-    if (!device) {
-      return res.status(404).json({
-        message: "Device not found"
-      });
-    }
-
-    const telemetry = await Telemetry.create({
-      device: device._id,
-      temperature,
-      humidity
-    });
-
-    return res.status(201).json({
-      message: "Telemetry recorded successfully",
-      telemetry
-    });
-
-  } catch (error) {
-    console.error("Add telemetry error:", error.message);
-
-    if (error.name === "ValidationError") {
-      return res.status(400).json({
-        message: "Invalid telemetry data",
-        errors: Object.values(error.errors).map(item => item.message)
-      });
-    }
-
-    return res.status(500).json({
-      message: "Failed to record telemetry"
-    });
-  }
-};
-
-// Get telemetry readings for a device with pagination
-const getTelemetry = async (req, res) => {
-  try {
-    const { deviceId } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(deviceId)) {
-      return res.status(400).json({
-        message: "Invalid device ID format"
-      });
-    }
-
-    const device = await Device.findOne({
-      _id: deviceId,
-      owner: req.user.userId
-    });
-
-    if (!device) {
-      return res.status(404).json({
-        message: "Device not found"
+        message: "Start date cannot be after end date"
       });
     }
 
@@ -112,15 +88,34 @@ const getTelemetry = async (req, res) => {
       });
     }
 
+    const filter = {
+      device: device._id
+    };
+
+    if (startDate !== undefined || endDate !== undefined) {
+      filter.recordedAt = {};
+
+      if (startDate !== undefined) {
+        filter.recordedAt.$gte = new Date(
+          `${startDate}T00:00:00.000Z`
+        );
+      }
+
+      if (endDate !== undefined) {
+        const endLimit = new Date(
+          `${endDate}T00:00:00.000Z`
+        );
+
+        endLimit.setUTCDate(endLimit.getUTCDate() + 1);
+        filter.recordedAt.$lt = endLimit;
+      }
+    }
+
     const skip = (page - 1) * limit;
 
-    const totalRecords = await Telemetry.countDocuments({
-      device: device._id
-    });
+    const totalRecords = await Telemetry.countDocuments(filter);
 
-    const readings = await Telemetry.find({
-      device: device._id
-    })
+    const readings = await Telemetry.find(filter)
       .sort({ recordedAt: -1 })
       .skip(skip)
       .limit(limit);
@@ -129,6 +124,10 @@ const getTelemetry = async (req, res) => {
 
     return res.status(200).json({
       device: device.deviceName,
+      filters: {
+        startDate: startDate || null,
+        endDate: endDate || null
+      },
       pagination: {
         currentPage: page,
         totalPages,
@@ -147,83 +146,46 @@ const getTelemetry = async (req, res) => {
     });
   }
 };
+'@
 
-// Get analytics summary for a device
-const getTelemetryAnalytics = async (req, res) => {
-  try {
-    const { deviceId } = req.params;
+$regex = [regex]::new($pattern)
 
-    if (!mongoose.Types.ObjectId.isValid(deviceId)) {
-      return res.status(400).json({
-        message: "Invalid device ID format"
-      });
-    }
+if ($regex.Matches($content).Count -ne 1) {
+    throw "Function match failed. Original file was not changed."
+}
 
-    const device = await Device.findOne({
-      _id: deviceId,
-      owner: req.user.userId
-    });
+$updated = $regex.Replace(
+    $content,
+    [System.Text.RegularExpressions.MatchEvaluator]{
+        param($match)
+        return $newFunction
+    },
+    1
+)
 
-    if (!device) {
-      return res.status(404).json({
-        message: "Device not found"
-      });
-    }
+[System.IO.File]::WriteAllText(
+    (Resolve-Path $file),
+    $updated,
+    [System.Text.UTF8Encoding]::new($false)
+)
 
-    const analyticsResult = await Telemetry.aggregate([
-      {
-        $match: {
-          device: device._id
-        }
-      },
-      {
-        $group: {
-          _id: "$device",
-          totalReadings: { $sum: 1 },
-          averageTemperature: { $avg: "$temperature" },
-          maximumTemperature: { $max: "$temperature" },
-          minimumTemperature: { $min: "$temperature" },
-          averageHumidity: { $avg: "$humidity" }
-        }
-      }
-    ]);
+node --check $file
+if ($LASTEXITCODE -ne 0) { throw "Syntax check failed" }
 
-    const latestReading = await Telemetry.findOne({
-      device: device._id
-    }).sort({ recordedAt: -1 });
+git diff --check
+if ($LASTEXITCODE -ne 0) { throw "Diff check failed" }
 
-    const analytics = analyticsResult[0] || {
-      totalReadings: 0,
-      averageTemperature: null,
-      maximumTemperature: null,
-      minimumTemperature: null,
-      averageHumidity: null
-    };
+git diff --stat
 
-    return res.status(200).json({
-      message: "Device analytics fetched successfully",
-      device: device.deviceName,
-      analytics: {
-        totalReadings: analytics.totalReadings,
-        averageTemperature: analytics.averageTemperature,
-        maximumTemperature: analytics.maximumTemperature,
-        minimumTemperature: analytics.minimumTemperature,
-        averageHumidity: analytics.averageHumidity
-      },
-      latestReading
-    });
+git add backend/controllers/telemetryController.js
 
-  } catch (error) {
-    console.error("Get telemetry analytics error:", error.message);
+git diff --cached --check
+if ($LASTEXITCODE -ne 0) { throw "Staged check failed" }
 
-    return res.status(500).json({
-      message: "Failed to fetch device analytics"
-    });
-  }
-};
+git commit -m "Day 21: Add date range filtering to telemetry API"
+if ($LASTEXITCODE -ne 0) { throw "Commit failed" }
 
-module.exports = {
-  addTelemetry,
-  getTelemetry,
-  getTelemetryAnalytics
-};
+git push origin Harshit
+if ($LASTEXITCODE -ne 0) { throw "Push failed" }
+
+git log -1 --oneline
