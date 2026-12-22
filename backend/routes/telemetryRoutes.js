@@ -5,7 +5,8 @@ const router = express.Router();
 const {
   addTelemetry,
   getTelemetry,
-  getTelemetryAnalytics
+  getTelemetryAnalytics,
+  exportTelemetryCSV
 } = require("../controllers/telemetryController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -15,6 +16,9 @@ router.use(authMiddleware);
 
 // Add telemetry for a device
 router.post("/:deviceId", addTelemetry);
+
+// Export device telemetry as CSV
+router.get("/:deviceId/export", exportTelemetryCSV);
 
 // Get device telemetry analytics
 router.get("/:deviceId/analytics", getTelemetryAnalytics);
