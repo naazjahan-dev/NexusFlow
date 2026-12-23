@@ -73,14 +73,121 @@ const addDevice = async (req, res) => {
   }
 };
 
-// Get all devices belonging to logged-in user
+// Get all devices with search, filtering, sorting and pagination
 const getDevices = async (req, res) => {
   try {
-    const devices = await Device.find({
+    const {
+      search,
+      deviceType,
+      status,
+      sortBy = "createdAt",
+      order = "desc",
+      page = "1",
+      limit = "10"
+    } = req.query;
+
+    const currentPage = Number(page);
+    const pageLimit = Number(limit);
+
+    if (
+      !Number.isInteger(currentPage) ||
+      !Number.isInteger(pageLimit) ||
+      currentPage < 1 ||
+      pageLimit < 1 ||
+      pageLimit > 100
+    ) {
+      return res.status(400).json({
+        message: "Page must be positive and limit must be between 1 and 100"
+      });
+    }
+
+    const allowedSortFields = [
+      "createdAt",
+      "deviceName",
+      "deviceType",
+      "status"
+    ];
+
+    if (!allowedSortFields.includes(sortBy)) {
+      return res.status(400).json({
+        message: "Invalid sortBy field",
+        allowedFields: allowedSortFields
+      });
+    }
+
+    if (!["asc", "desc"].includes(order.toLowerCase())) {
+      return res.status(400).json({
+        message: "Order must be asc or desc"
+      });
+    }
+
+    const escapeRegex = (value) =>
+      value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const filter = {
       owner: req.user.userId
-    }).sort({ createdAt: -1 });
+    };
+
+    if (search?.trim()) {
+      const searchRegex = new RegExp(
+        escapeRegex(search.trim()),
+        "i"
+      );
+
+      filter.$or = [
+        { deviceName: searchRegex },
+        { deviceType: searchRegex },
+        { deviceId: searchRegex },
+        { location: searchRegex }
+      ];
+    }
+
+    if (deviceType?.trim()) {
+      filter.deviceType = new RegExp(
+        `^${escapeRegex(deviceType.trim())}$`,
+        "i"
+      );
+    }
+
+    if (status) {
+      if (!["online", "offline"].includes(status.toLowerCase())) {
+        return res.status(400).json({
+          message: "Status must be online or offline"
+        });
+      }
+
+      filter.status = status.toLowerCase();
+    }
+
+    const sortOrder = order.toLowerCase() === "asc" ? 1 : -1;
+    const skip = (currentPage - 1) * pageLimit;
+
+    const [devices, totalDevices] = await Promise.all([
+      Device.find(filter)
+        .sort({ [sortBy]: sortOrder })
+        .skip(skip)
+        .limit(pageLimit),
+
+      Device.countDocuments(filter)
+    ]);
 
     return res.status(200).json({
+      message: "Devices fetched successfully",
+      pagination: {
+        totalDevices,
+        currentPage,
+        totalPages: Math.ceil(totalDevices / pageLimit),
+        pageLimit
+      },
+      filters: {
+        search: search || "",
+        deviceType: deviceType || "",
+        status: status || ""
+      },
+      sorting: {
+        sortBy,
+        order: order.toLowerCase()
+      },
       count: devices.length,
       devices
     });
@@ -139,8 +246,10 @@ const updateDevice = async (req, res) => {
 
     for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
-        if (typeof req.body[field] === "string" &&
-            !req.body[field].trim()) {
+        if (
+          typeof req.body[field] === "string" &&
+          !req.body[field].trim()
+        ) {
           return res.status(400).json({
             message: `${field} cannot be empty`
           });
@@ -219,4 +328,3 @@ module.exports = {
   updateDevice,
   deleteDevice
 };
-
